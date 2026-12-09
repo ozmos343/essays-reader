@@ -32,8 +32,8 @@
 //  - Theme: dark is the default (plain CSS in :root, no JS needed, so dumb
 //    clients and JS-off browsers get dark too); the paper/light register
 //    lives under :root[data-theme="light"], toggled by #themeToggle and
-//    persisted as "casuconsulto-theme" (shared with the journal and plates
-//    viewers). The pale-grey ground toggle (#groundToggle, "essays-ground")
+//    persisted under SITE_CONFIG.themeKey ("casuconsulto-theme" by default,
+//    see assets/shared/js/site-config.js). The pale-grey ground toggle (#groundToggle, "essays-ground")
 //    only applies under the paper register. The glyph field re-reads the
 //    theme on redraw. Do not reintroduce a light default.
 //  - JS behaviour: navigation is real links, never hash routing. The list
@@ -50,6 +50,8 @@
 //
 // Usage: node build_static.js   (run from this directory; overwrites
 // index.html in place and writes essays/*.html)
+// Site urls: HUB_URL / ESSAYS_SITE_URL env vars override the template's
+// live defaults (hub link, og tags) at build time; unset = no-op.
 // Search index: node populate-search.js (needs KV env vars; see its header).
 // Deploy set: index.html + assets/ + essays/ + api/ + .vercel/
 // (build-only files — build_static.js, render.js, template.html,
@@ -62,6 +64,10 @@ const { esc, renderMarkdown, plainText } = require('./render.js');
 const DIR = __dirname;
 const TEMPLATE = path.join(DIR, 'template.html');
 const SOURCE = path.join(DIR, 'essays-source.json');
+// site urls: env > default. stamped into the index + essay pages by
+// buildPage (hub link, og tags); see site-config.js for the runtime side.
+const HUB_URL = process.env.HUB_URL || 'https://casuconsulto.click';
+const SITE_URL = process.env.ESSAYS_SITE_URL || 'https://essays.casuconsulto.click';
 
 function fail(msg) { console.error('build_static: FAIL: ' + msg); process.exit(1); }
 
@@ -167,6 +173,15 @@ function buildPage(eOrNull, idx) {
       '<nav class="prev-next" id="prev-next" aria-label="More essays">' + prevNextHtml(idx) + '</nav>',
       'prev-next ' + e.slug);
   }
+  // site urls: stamp HUB_URL / ESSAYS_SITE_URL over the template's live
+  // defaults (no-op when the env vars are unset).
+  if (HUB_URL !== 'https://casuconsulto.click') {
+    page = page.split('href="https://casuconsulto.click"').join('href="' + HUB_URL + '"');
+    page = page.split('content="casuconsulto.click"').join('content="' + new URL(HUB_URL).hostname + '"');
+  }
+  if (SITE_URL !== 'https://essays.casuconsulto.click') {
+    page = page.split('https://essays.casuconsulto.click').join(SITE_URL);
+  }
   return page;
 }
 
@@ -223,7 +238,7 @@ for (const e of ESSAYS) {
 for (const f of allPages) {
   const html = fs.readFileSync(f, 'utf8');
   if (html.includes('href="#/essay') || html.includes('href="#/"')) fail(f + ': hash nav link present');
-  if (!html.includes('href="https://casuconsulto.click"')) fail(f + ': hub link missing');
+  if (!html.includes('href="' + HUB_URL + '"')) fail(f + ': hub link missing');
 }
 // 4. no-replication: no md literals, no excerpts embedded, and no other
 // entry's body text in any page. Probe = a mid-body slice of each essay's
